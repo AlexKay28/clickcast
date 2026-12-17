@@ -618,7 +618,9 @@ async def execute(
     (``_classify_error`` + ``_step_context`` + ``_augment_with_hints``),
     the timing envelope, and the final :class:`ActionResult` assembly.
     """
-    start = time.monotonic()
+    # On Windows, a short action can finish within one monotonic clock tick.
+    # Measure elapsed time with the high-resolution performance counter.
+    start = time.perf_counter()
     out = _StepOutcome()
 
     try:
@@ -630,7 +632,7 @@ async def execute(
         if step.dwell > 0:
             await asyncio.sleep(step.dwell)
 
-        duration_ms = (time.monotonic() - start) * 1000.0
+        duration_ms = (time.perf_counter() - start) * 1000.0
         return ActionResult(
             ok=True,
             status="ok",
@@ -641,7 +643,7 @@ async def execute(
             cursor_xy=out.cursor_xy,
         )
     except Exception as e:
-        duration_ms = (time.monotonic() - start) * 1000.0
+        duration_ms = (time.perf_counter() - start) * 1000.0
         # See #151 (AI-1): every failure carries a `step N (<label>):` prefix
         # so an agent reading the sidecar can correlate the message to a
         # scenario line without regex-scraping. _augment_with_hints appends

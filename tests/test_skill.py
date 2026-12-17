@@ -248,4 +248,5 @@ class TestCLI:
 
     def test_help_carries_feedback_epilog(self) -> None:
         result = self.runner.invoke(app, ["skill", "--help"])
-        assert REPORT_URL in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+        # Rich wraps the URL on narrow terminals and can emit ANSI styles.
+        assert REPORT_URL in re.sub(r"\x1b\[[0-9;]*m|\s+", "", result.stdout)

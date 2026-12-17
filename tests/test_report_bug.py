@@ -259,4 +259,5 @@ def test_help_epilog_carries_feedback_pointers(cmd: str) -> None:
     runner = CliRunner()
     result = runner.invoke(app, [cmd, "--help"])
     assert result.exit_code == 0, result.stdout
-    assert REPORT_URL in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)
+    # Rich wraps the URL on narrow terminals and can emit ANSI styles.
+    assert REPORT_URL in re.sub(r"\x1b\[[0-9;]*m|\s+", "", result.stdout)
