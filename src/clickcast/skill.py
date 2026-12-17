@@ -77,10 +77,7 @@ COMMAND_BRIEFS: tuple[CommandBrief, ...] = (
     CommandBrief(
         name="auto",
         summary="One-shot BFS/DFS tour of a URL — no scenario file needed.",
-        when_to_use=(
-            "You have a URL and want clickcast to discover and click through "
-            "interactive elements automatically."
-        ),
+        when_to_use="Discover and click interactive elements automatically.",
         key_flags=(
             FlagBrief("--max-steps N", "click budget across the whole tour (default 15)"),
             FlagBrief("--max-pages N", "cap on how many pages the tour visits (default 5)"),
@@ -123,12 +120,7 @@ COMMAND_BRIEFS: tuple[CommandBrief, ...] = (
     CommandBrief(
         name="run",
         summary="Deterministic scripted tour from a YAML scenario.",
-        when_to_use=(
-            "You have (or generate) a precise step list and want repeatable "
-            "output. Preferred over `auto` when you know exactly which "
-            "selectors to click. Steps support `optional: true` to skip "
-            "cleanly when the target isn't present."
-        ),
+        when_to_use="Replay known selectors. Mark steps optional: true to skip missing targets.",
         key_flags=(
             FlagBrief("--out PATH", "override the scenario's `meta.out`"),
             FlagBrief(
@@ -147,20 +139,14 @@ COMMAND_BRIEFS: tuple[CommandBrief, ...] = (
     CommandBrief(
         name="shot",
         summary="Capture a single annotated screenshot.",
-        when_to_use=(
-            "You want one frame, not a reel — e.g. proving a page renders "
-            "correctly after a login step."
-        ),
+        when_to_use="Verify a single page state.",
         key_flags=(FlagBrief("--out PATH", "output image path"),),
         example="clickcast shot https://example.com --out landing.png",
     ),
     CommandBrief(
         name="init",
         summary="Scaffold a starter scenario file from a live page.",
-        when_to_use=(
-            "You want to start from a real page's discovered elements rather "
-            "than write YAML by hand."
-        ),
+        when_to_use="Generate YAML from discovered elements.",
         key_flags=(),
         example="clickcast init https://example.com --out tour.yml",
     ),
@@ -177,11 +163,7 @@ COMMAND_BRIEFS: tuple[CommandBrief, ...] = (
     CommandBrief(
         name="explore",
         summary="Map a site's state graph — explore.json with nodes, edges, discoveries. No reel.",
-        when_to_use=(
-            "You need the app's pages, link targets, and clickable elements "
-            "without recording — `auto --traversal bfs` minus frames and "
-            "encode. Output: docs/explore-schema.md."
-        ),
+        when_to_use="Discover pages and links without recording. See docs/explore-schema.md.",
         key_flags=(
             FlagBrief("--max-pages N", "page cap (default 10)"),
             FlagBrief("--max-steps N", "click budget (default 15)"),
@@ -244,14 +226,7 @@ COMMAND_BRIEFS: tuple[CommandBrief, ...] = (
     CommandBrief(
         name="mcp",
         summary="Start an MCP server (stdio) for live, one-action-at-a-time agent control.",
-        when_to_use=(
-            "You want to react to what you see before deciding the next action, "
-            "instead of recording a whole tour up front — like `auto`/`run` but "
-            "interactive. Point your MCP client at `clickcast mcp`, call "
-            "start_session, then goto/click/type/... Each call returns the same "
-            "annotated-frame + page_state + error_code shape the sidecar uses. "
-            "See docs/mcp.md (client config) and docs/mcp-tool-schema.md (tool contract)."
-        ),
+        when_to_use="Control a browser one action at a time. See docs/mcp.md and docs/mcp-tool-schema.md.",
         key_flags=(
             FlagBrief(
                 "--engine/--viewport/--device/--headful/--lang/--dark",
@@ -292,11 +267,7 @@ COMMAND_BRIEFS: tuple[CommandBrief, ...] = (
     CommandBrief(
         name="feedback",
         summary="Record clickcast usage across sessions; summarize what hurt.",
-        when_to_use=(
-            "You will use clickcast over hours or days and want a "
-            "deterministic post-hoc summary of failed invocations and "
-            "repeated patterns. Storage is local; zero network."
-        ),
+        when_to_use="Track failures across local sessions.",
         key_flags=(
             FlagBrief("start / stop / status / list", "session lifecycle"),
             FlagBrief("summary [--json] [--session ID]", "render a session summary"),
@@ -304,13 +275,32 @@ COMMAND_BRIEFS: tuple[CommandBrief, ...] = (
         example="clickcast feedback start && ... && clickcast feedback summary",
     ),
     CommandBrief(
-        name="skill",
-        summary="This message — an AI-friendly brief of everything clickcast can do.",
-        when_to_use=(
-            "You are an AI agent that just met clickcast and want the whole "
-            "capability surface in one message."
-        ),
+        name="validate",
+        summary="Check scenario YAML offline.",
+        when_to_use="Catch invalid steps before browser launch.",
         key_flags=(
+            FlagBrief("--json", "structured diagnostics"),
+            FlagBrief("--var key=value", "set variable"),
+        ),
+        example="clickcast validate tour.yml --json",
+    ),
+    CommandBrief(
+        name="summarize",
+        summary="Review a saved sidecar offline.",
+        when_to_use="Find failures without loading the full recording.",
+        key_flags=(
+            FlagBrief("--json", "structured summary"),
+            FlagBrief("--limit N", "cap details"),
+        ),
+        example="clickcast summarize tour.gif.json --json",
+    ),
+    CommandBrief(
+        name="skill",
+        summary="Show command briefs for AI agents.",
+        when_to_use="Discover commands, examples, and schema links.",
+        key_flags=(
+            FlagBrief("--schema PATH", "export argument metadata as JSON"),
+            FlagBrief("--command NAME", "show one command only"),
             FlagBrief("--json", "emit as a JSON object matching docs/skill-schema/v1.json"),
         ),
         example="clickcast skill --json",
@@ -318,13 +308,13 @@ COMMAND_BRIEFS: tuple[CommandBrief, ...] = (
 )
 
 
-def build_payload() -> dict[str, Any]:
+def build_payload(commands: tuple[CommandBrief, ...] = COMMAND_BRIEFS) -> dict[str, Any]:
     """JSON-shaped payload matching ``docs/skill-schema/v1.json``."""
     return {
         "schema_version": SKILL_SCHEMA_VERSION,
         "clickcast_version": CLICKCAST_VERSION,
         "summary": SUMMARY,
-        "commands": [_command_dict(c) for c in COMMAND_BRIEFS],
+        "commands": [_command_dict(c) for c in commands],
         "contracts": {
             "sidecar_schema_url": SIDECAR_SCHEMA_URL,
             "agent_report_schema_url": AGENT_REPORT_SCHEMA_URL,
@@ -339,7 +329,7 @@ def build_payload() -> dict[str, Any]:
     }
 
 
-def render_markdown() -> str:
+def render_markdown(commands: tuple[CommandBrief, ...] = COMMAND_BRIEFS) -> str:
     """Markdown brief — the default output of ``clickcast skill``."""
     lines: list[str] = []
     lines.append(f"# clickcast — AI agent brief (v{CLICKCAST_VERSION})")
@@ -348,7 +338,7 @@ def render_markdown() -> str:
     lines.append("")
     lines.append("## Commands")
     lines.append("")
-    for cmd in COMMAND_BRIEFS:
+    for cmd in commands:
         lines.append(f"### `clickcast {cmd.name}` — {cmd.summary}")
         lines.append(f"When: {cmd.when_to_use}")
         if cmd.key_flags:

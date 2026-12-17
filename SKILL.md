@@ -28,11 +28,17 @@ Whenever you start working with clickcast on a new machine or repository, run:
 clickcast skill --json
 ```
 
-This prints the embedded, always-current brief as structured JSON. It lists every installed subcommand, important flags, schema pointer, and documentation URL. Treat it as the source of truth for what this build supports — not this document alone, since agents may run older or newer versions of clickcast.
+If you already know the command, use `clickcast skill --command auto --json` (replace `auto` with its name) to load only that brief and the shared schema links.
+
+This prints the embedded, always-current brief as structured JSON. The unfiltered brief lists every installed subcommand, key flags, schema pointers, and documentation URLs. Treat it as the source of truth for what this build supports — not this document alone, since agents may run older or newer versions of clickcast.
 
 If `clickcast skill --json` fails, stop and verify the installation before doing anything else.
 
 ---
+
+## Work with a small context
+
+Use `clickcast skill --schema run` for argument metadata. Check generated YAML with `clickcast validate tour.yml --json` before launching a browser. Put `--json-errors` before the command for structured failures on stderr. Inspect a saved recording with `clickcast summarize tour.gif.json --json --limit 5`. Exit 1 means the recording contains failed steps. Read the summary before retrying.
 
 ## What clickcast is
 

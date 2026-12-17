@@ -37,6 +37,7 @@ from clickcast.annotate import (
 )
 from clickcast.auto import AutoConfig, run_tour
 from clickcast.capture import CaptureBackend, Recorder, ScreencastUnavailable
+from clickcast.cli_errors import ErrorGroup, classify_failure, json_errors_enabled
 from clickcast.config import (
     Config as ConfigModel,
 )
@@ -74,6 +75,8 @@ from clickcast.feedback.visual_diff import DEFAULT_THRESHOLD as DEFAULT_VISUAL_D
 from clickcast.kernel import RenderPlan, render_reel, write_media_sidecar
 from clickcast.scenario import ScenarioError, load
 from clickcast.scenario import run as run_scenario
+from clickcast.summarize import summarize
+from clickcast.validate import parse_variables, validate
 
 _APP_NAME = "clickcast"
 
@@ -127,6 +130,7 @@ def _ensure_cli_root_handler() -> None:
 
 app = typer.Typer(
     name=_APP_NAME,
+    cls=ErrorGroup,
     help="Drive a browser through a website and return a reel + AI-readable feedback sidecar.",
     no_args_is_help=True,
     add_completion=False,
@@ -354,7 +358,9 @@ def _install_engine(engine_list: list[str], *, with_deps: bool) -> int:
         cmd.append("--with-deps")
     cmd.extend(engine_list)
     typer.echo(f"→ {' '.join(cmd)}")
-    result = subprocess.run(cmd, check=False)
+    result = subprocess.run(
+        cmd, check=False, stderr=subprocess.DEVNULL if json_errors_enabled() else None
+    )
     return result.returncode
 
 
@@ -378,7 +384,8 @@ def _handle_missing_engine(exc: EngineNotInstalledError) -> None:
         )
     else:
         problem = f"{engine} isn't installed"
-    if not sys.stdin.isatty():
+    classify_failure("browser_unavailable")
+    if json_errors_enabled() or not sys.stdin.isatty():
         _die(f"{problem}. Run: {fix_cmd}")
     typer.secho(f"⚠ {problem}.", fg=typer.colors.YELLOW, err=True)
     if not typer.confirm(f"Install it now? ({fix_cmd})", default=True):
@@ -399,6 +406,7 @@ def _run(factory: Callable[[], Coroutine[Any, Any, _T]]) -> _T:
         _handle_missing_engine(exc)
         return asyncio.run(factory())
     except ScreencastUnavailable as exc:
+        classify_failure("invalid_arguments")
         # Chromium-only backend chosen on Firefox/WebKit. Print the documented
         # message instead of a protocol traceback.
         _die(str(exc))
@@ -620,6 +628,9 @@ def _config_default_map() -> dict[str, dict[str, Any]]:
 @app.callback()
 def _root(
     ctx: typer.Context,
+    json_errors: Annotated[
+        bool, typer.Option("--json-errors", help="Emit one JSON error on stderr. Place first.")
+    ] = False,
     version: Annotated[
         bool,
         typer.Option(
@@ -631,7 +642,8 @@ def _root(
         ),
     ] = False,
 ) -> None:
-    ctx.default_map = _config_default_map()
+    if ctx.invoked_subcommand not in {"skill", "validate", "summarize"}:
+        ctx.default_map = _config_default_map()
 
 
 # ==========================================================================
@@ -876,10 +888,13 @@ def auto(
     _setup_logging(verbose)
     set_dump_elements(dump_elements)
     if traversal not in ("dfs", "bfs"):
+        classify_failure("invalid_arguments")
         _die(f"--traversal must be 'dfs' or 'bfs', got {traversal!r}")
     if pace not in _PACE_TABLE:
+        classify_failure("invalid_arguments")
         _die(f"--pace must be one of {sorted(_PACE_TABLE)}, got {pace!r}")
     if capture not in ("shots", "screencast"):
+        classify_failure("invalid_arguments")
         _die(f"--capture must be 'shots' or 'screencast', got {capture!r}")
     compiled_redacts = _compile_redact_patterns(redact_pattern)
     extra_headers = _parse_header_flags(header)
@@ -1140,16 +1155,12 @@ def run(
     set_dump_elements(dump_elements)
     compiled_redacts = _compile_redact_patterns(redact_pattern)
     grid_cfg = _build_grid_config(grid, grid_pitch, grid_color, grid_style)
-    variables: dict[str, str] = {}
-    for pair in var or []:
-        if "=" not in pair:
-            raise typer.BadParameter(f"--var must be key=value, got {pair!r}")
-        k, v = pair.split("=", 1)
-        variables[k] = v
+    variables = parse_variables(var)
 
     try:
         scenario = load(scenario_path, variables=variables or None)
     except ScenarioError as e:
+        classify_failure("invalid_scenario")
         _die(f"scenario: {e}")
 
     # Precedence for `run`: explicit CLI flag > scenario meta > Config > default.
@@ -1184,6 +1195,7 @@ def run(
         meta.render.video_fps = video_fps
     if _is_explicit(ctx, "capture"):
         if capture not in ("shots", "screencast"):
+            classify_failure("invalid_arguments")
             _die(f"--capture must be 'shots' or 'screencast', got {capture!r}")
         meta.render.capture = capture
     if _is_explicit(ctx, "screencast_quality"):
@@ -1205,6 +1217,7 @@ def run(
                 first_goto_idx = i
                 break
         if first_goto_idx < 0:
+            classify_failure("invalid_arguments")
             _die(
                 "--url given but scenario has no `goto` step to rewrite; "
                 "add a `- goto: ...` step or drop --url"
@@ -1375,6 +1388,7 @@ async def _do_run(
         # dump) to stderr so both humans and agents see the hint block,
         # not just the sidecar-consuming tooling.
         if failed_at is not None and 0 <= failed_at < len(result.results):
+            classify_failure(result.results[failed_at].error_code)
             err_text = result.results[failed_at].error
             if err_text:
                 err_text = _redact_error_text(err_text, redact_patterns, strip_query_strings)
@@ -2008,11 +2022,13 @@ def report_bug(
     )
 
     if not sidecar_path.exists():
+        classify_failure("invalid_sidecar")
         _die(f"sidecar not found: {sidecar_path}")
 
     try:
         report = load_report(sidecar_path)
     except Exception as e:
+        classify_failure("invalid_sidecar")
         _die(f"could not load sidecar {sidecar_path}: {e}")
 
     payload = build_agent_report(report, redact=redact, environment_note=note)
@@ -2072,11 +2088,13 @@ def assertions(
     )
 
     if not sidecar_path.exists():
+        classify_failure("invalid_sidecar")
         _die(f"sidecar not found: {sidecar_path}")
 
     try:
         report = load_report(sidecar_path)
     except Exception as e:
+        classify_failure("invalid_sidecar")
         _die(f"could not load sidecar {sidecar_path}: {e}")
 
     current = build_assertions(report)
@@ -2186,6 +2204,7 @@ def diff(
     from clickcast.feedback.visual_diff import visual_diff as _visual_diff
 
     if not run_sidecar.exists():
+        classify_failure("invalid_sidecar")
         _die(f"sidecar not found: {run_sidecar}")
     if not baseline_sidecar.exists():
         _die(f"baseline not found: {baseline_sidecar}")
@@ -2239,6 +2258,10 @@ def _visual_diff_out_hint(report: VisualDiffReport) -> str:
 # ==========================================================================
 
 
+app.command("summarize", epilog=_FEEDBACK_EPILOG)(summarize)
+app.command("validate", epilog=_FEEDBACK_EPILOG)(validate)
+
+
 @app.command(
     "skill",
     help="Print an AI-friendly self-introduction covering every clickcast command.",
@@ -2252,13 +2275,40 @@ def skill(
             help="Emit as JSON matching docs/skill-schema/v1.json.",
         ),
     ] = False,
+    command: Annotated[
+        str | None, typer.Option("--command", help="Show only this top-level command.")
+    ] = None,
+    schema: Annotated[
+        str | None, typer.Option("--schema", help="Export JSON argument schema for a command path.")
+    ] = None,
 ) -> None:
-    from clickcast.skill import build_payload, render_markdown
+    from clickcast.skill import COMMAND_BRIEFS, build_payload, render_markdown
+
+    if schema is not None:
+        from clickcast.command_schema import build_command_schema
+
+        if command is not None:
+            raise typer.BadParameter("Choose either --schema or --command.")
+        try:
+            payload = build_command_schema(app, schema, config_defaults=_CLI_COMMAND_PARAMS)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="--schema") from exc
+        typer.echo(json.dumps(payload, indent=2))
+        return
+
+    commands = COMMAND_BRIEFS
+    if command is not None:
+        commands = tuple(c for c in commands if c.name == command)
+        if not commands:
+            choices = ", ".join(c.name for c in COMMAND_BRIEFS)
+            raise typer.BadParameter(
+                f"Unknown command {command!r}. Choose from {choices}.", param_hint="--command"
+            )
 
     if as_json:
-        typer.echo(json.dumps(build_payload(), indent=2))
+        typer.echo(json.dumps(build_payload(commands), indent=2))
     else:
-        typer.echo(render_markdown())
+        typer.echo(render_markdown(commands))
 
 
 # ==========================================================================
@@ -2303,7 +2353,8 @@ def main() -> None:
     # #174: only in CLI mode do we touch root logging — attach a stderr
     # handler if the process doesn't have one already. Library callers that
     # invoke Typer commands directly (or `_setup_logging`) never reach this.
-    _ensure_cli_root_handler()
+    if argv[:1] != ["--json-errors"]:
+        _ensure_cli_root_handler()
     try:
         app()
     except SystemExit as e:

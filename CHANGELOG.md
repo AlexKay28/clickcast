@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Agent CLI.** Check YAML offline with `validate`, inspect a saved sidecar
+  with `summarize`, and request structured stderr with `--json-errors`.
+  Use `skill --command NAME` for a single brief or `skill --schema PATH`
+  for machine-readable arguments. See the [agent guide](docs/for-agents.md).
 - **Screencast capture backend (`--capture screencast`).** A second frame
   source behind the same render kernel: Chromium CDP `Page.startScreencast`
   pushes a frame whenever the page changes, so CSS transitions, route

@@ -99,4 +99,8 @@ optional and `null` on batch runs, so v1-v4 sidecars parse unchanged.
 - [Source repository](https://github.com/AlexKay28/clickcast)
 - [PyPI package](https://pypi.org/project/clickcast/)
 - [Changelog](https://github.com/AlexKay28/clickcast/blob/main/CHANGELOG.md)
-- [Agent self-introduction](https://github.com/AlexKay28/clickcast/blob/main/SKILL.md) (also `clickcast skill`)
+- [Command metadata](https://github.com/AlexKay28/clickcast/blob/main/docs/command-schema.md) — `clickcast skill --schema run`
+- [Offline validation](https://github.com/AlexKay28/clickcast/blob/main/docs/validate.md) — `clickcast validate tour.yml --json`
+- [Structured errors](https://github.com/AlexKay28/clickcast/blob/main/docs/cli-errors.md) — `clickcast --json-errors run tour.yml`
+- [Recording summaries](https://github.com/AlexKay28/clickcast/blob/main/docs/summarize.md) — `clickcast summarize tour.gif.json --json`
+- [Agent self-introduction](https://github.com/AlexKay28/clickcast/blob/main/SKILL.md) (`clickcast skill --json` for all commands or `clickcast skill --command auto --json` for one)

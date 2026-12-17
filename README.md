@@ -116,9 +116,10 @@ pages. Follow this exact sequence:
    clickcast install --with-deps chromium   # first time only, ~180 MB
    clickcast doctor                          # bail out if this fails
 
-2. LOAD FULL CAPABILITIES
-   Run `clickcast skill --json` and read the output. It lists every subcommand,
-   flag, docs URL, and sidecar schema pointer. Prefer this over guessing.
+2. DISCOVER COMMANDS
+   Run `clickcast skill --json` for all commands or `clickcast skill --command auto --json`
+   for just the auto tour. Both include key flags, examples, and schema links.
+   Use `clickcast <command> --help` for the full flag list.
 
 3. RUN A QUICK TOUR OF THE APP
    If we have a running URL (dev server / staging / production):
@@ -162,6 +163,15 @@ If something is unclear, run `clickcast <subcommand> --help` before asking me.
 Once the agent has this, ask it something concrete like *"run clickcast auto against `http://localhost:3000` and tell me which clicks had DOM reactions"* — it now has everything it needs.
 
 ---
+
+### Agent CLI shortcuts
+
+| Task | Command |
+| --- | --- |
+| [Discover arguments](docs/command-schema.md) | `clickcast skill --schema 'feedback summary'` |
+| [Validate YAML offline](docs/validate.md) | `clickcast validate tour.yml --json` |
+| [Read structured errors on stderr](docs/cli-errors.md) | `clickcast --json-errors run tour.yml` |
+| [Review failed and skipped steps offline](docs/summarize.md) | `clickcast summarize tour.gif.json --json --limit 5` |
 
 ## Live agent control (MCP)
 

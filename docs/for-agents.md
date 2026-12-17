@@ -17,6 +17,13 @@ and records the actual output FPS in `media.fps`. See
 [Smooth MP4 reels and region annotations](smooth-video.md) for the primitive
 schema (`rect`, `circle`, `arrow`, `text`, `spotlight`).
 
+## Verify a scripted tour
+
+1. Inspect [command arguments](command-schema.md) with `clickcast skill --schema run`.
+2. Run `clickcast validate tour.yml --json` to [check the scenario offline](validate.md).
+3. Run `clickcast --json-errors run tour.yml --out tour.gif`. On failure, read the [error object](cli-errors.md) on stderr before deciding whether to retry.
+4. If a sidecar exists, run `clickcast summarize tour.gif.json --json` for [counts and failed step references](summarize.md). Exit 1 still provides a valid summary.
+
 ## Live session
 
 Everything above is batch: record a whole tour, then read back a GIF + sidecar. When you need to react to what you see before deciding the next action — instead of scripting the whole tour up front — reach for the live counterpart: [`clickcast mcp`](mcp.md), an MCP server exposing `goto`/`click`/`type`/`scroll`/... as individual tool calls, each returning the same annotated-frame + `page_state` + `error_code` shape the sidecar uses. Tool-by-tool contract: [`mcp-tool-schema.md`](mcp-tool-schema.md).

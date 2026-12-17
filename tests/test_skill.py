@@ -221,6 +221,26 @@ class TestCLI:
         payload = json.loads(result.stdout)
         _assert_matches_schema(payload)
 
+    def test_command_json_preserves_contracts(self) -> None:
+        result = self.runner.invoke(app, ["skill", "--command", "auto", "--json"])
+        assert result.exit_code == 0
+        payload = json.loads(result.stdout)
+        _assert_matches_schema(payload)
+        expected = build_payload()
+        expected["commands"] = [c for c in expected["commands"] if c["name"] == "auto"]
+        assert payload == expected
+
+    def test_command_markdown_includes_only_requested_group(self) -> None:
+        result = self.runner.invoke(app, ["skill", "--command", "feedback"])
+        assert result.exit_code == 0
+        assert "### `clickcast feedback`" in result.stdout
+        assert result.stdout.count("### `clickcast ") == 1
+
+    def test_unknown_command_is_usage_error(self) -> None:
+        result = self.runner.invoke(app, ["skill", "--command", "typo", "--json"])
+        assert result.exit_code == 2
+        assert "Unknown command" in result.output
+
     def test_json_output_is_deterministic(self) -> None:
         a = self.runner.invoke(app, ["skill", "--json"]).stdout
         b = self.runner.invoke(app, ["skill", "--json"]).stdout

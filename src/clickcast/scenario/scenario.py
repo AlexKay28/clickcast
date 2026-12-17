@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, get_args
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
@@ -34,6 +34,43 @@ __all__ = [
 class ScenarioError(Exception):
     """Raised when a scenario file can't be loaded or validated."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "invalid_field",
+        path: tuple[str | int, ...] = (),
+        line: int | None = None,
+        column: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.path = path
+        self.line = line
+        self.column = column
+
+
+def _model_error(
+    error: ValidationError,
+    path: tuple[str | int, ...],
+    fields: frozenset[str],
+    *,
+    prefix: str = "",
+    action: str | None = None,
+) -> ScenarioError:
+    issue = error.errors(include_url=False, include_input=False, include_context=False)[0]
+    location = issue["loc"]
+    if action is not None and location[:1] == (action,):
+        location = location[1:]
+    # Arbitrary mapping keys and Pydantic messages can contain input values.
+    for part in location:
+        if isinstance(part, str) and part not in fields:
+            break
+        path += (part,)
+    field = ".".join(map(str, path))
+    kind = issue["type"]
+    return ScenarioError(f"{prefix}{field}: invalid field ({kind})", path=path)
+
 
 # ------- Models --------------------------------------------------------------
 
@@ -57,6 +94,12 @@ _BROWSER_FIELDS: frozenset[str] = frozenset(
 _RENDER_FIELDS: frozenset[str] = frozenset(
     {"fps", "quality", "loop", "format", "smooth", "video_fps", "capture", "screencast_quality"}
 )
+
+
+class _MetaFieldError(ValueError):
+    def __init__(self, message: str, field: str) -> None:
+        super().__init__(message)
+        self.field = field
 
 
 class Meta(BaseModel):
@@ -110,7 +153,13 @@ class Meta(BaseModel):
         # a string ("1280x800"). Coerce here so pydantic doesn't complain
         # about the arbitrary type.
         if "viewport" in browser and browser["viewport"] is not None:
-            browser["viewport"] = Viewport.parse(browser["viewport"])
+            try:
+                browser["viewport"] = Viewport.parse(browser["viewport"])
+            except (TypeError, ValueError) as error:
+                raise _MetaFieldError(
+                    "viewport must contain positive dimensions in WxH format",
+                    "browser.viewport",
+                ) from error
         if browser:
             values["browser"] = BrowserOpts(**browser)
         if render:
@@ -123,17 +172,24 @@ class Meta(BaseModel):
                 or not isinstance(video_fps, int)
                 or not 1 <= video_fps <= 120
             ):
-                raise ValueError("render.video_fps must be an integer between 1 and 120")
+                raise _MetaFieldError(
+                    "render.video_fps must be an integer between 1 and 120", "render.video_fps"
+                )
             capture = render.get("capture")
             if "capture" in render and capture not in ("shots", "screencast"):
-                raise ValueError("render.capture must be 'shots' or 'screencast'")
+                raise _MetaFieldError(
+                    "render.capture must be 'shots' or 'screencast'", "render.capture"
+                )
             screencast_quality = render.get("screencast_quality")
             if "screencast_quality" in render and (
                 isinstance(screencast_quality, bool)
                 or not isinstance(screencast_quality, int)
                 or not 0 <= screencast_quality <= 100
             ):
-                raise ValueError("render.screencast_quality must be an integer between 0 and 100")
+                raise _MetaFieldError(
+                    "render.screencast_quality must be an integer between 0 and 100",
+                    "render.screencast_quality",
+                )
             values["render"] = RenderOpts(**render)
         return values
 
@@ -243,7 +299,8 @@ def _make_repl(variables: dict[str, str]) -> Callable[[re.Match[str]], str]:
             raise ScenarioError(
                 f"undefined scenario variable '{name}' — pass "
                 f"'--var {name}=<value>' on the CLI or declare it under "
-                f"'variables:' in the scenario YAML"
+                f"'variables:' in the scenario YAML",
+                code="missing_variable",
             )
         return str(variables[name])
 
@@ -296,53 +353,36 @@ def _substitute_in_scenario(scenario: Scenario, variables: dict[str, str]) -> No
     dataclasses) and every :class:`Step` subclass is enumerated by
     pydantic / dataclass field introspection.
     """
-    repl = _make_repl(variables)
-    _apply_repl_to_typed(scenario, repl)
+    _apply_repl_to_typed(scenario, _make_repl(variables), ())
 
 
-def _apply_repl_to_typed(obj: Any, repl: Callable[[re.Match[str]], str]) -> None:
-    """Recursively mutate string fields on pydantic models / dataclasses.
-
-    Dispatch by shape:
-
-    - ``BaseModel``: iterate declared ``model_fields`` and recurse.
-    - ``@dataclass`` instance (``BrowserOpts`` / ``RenderOpts``): iterate
-      ``__dataclass_fields__`` and recurse.
-    - ``str``: not handled here — the caller reads/writes via the parent
-      via :func:`setattr` (we only descend structurally).
-
-    ``list`` / ``dict`` values on typed models get walked in place: lists
-    of strings are rewritten element-wise; free-form dicts (e.g.
-    ``Meta.annotate``) get the same recursive treatment as the legacy
-    raw walker so free-form structured payloads keep working.
-    """
-    if isinstance(obj, BaseModel):
-        for name in type(obj).model_fields:
-            val = getattr(obj, name)
-            new_val = _substitute_field_value(val, repl)
-            if new_val is not val:
-                setattr(obj, name, new_val)
-    elif hasattr(obj, "__dataclass_fields__"):
-        for name in obj.__dataclass_fields__:
-            val = getattr(obj, name)
-            new_val = _substitute_field_value(val, repl)
-            if new_val is not val:
-                setattr(obj, name, new_val)
+def _apply_repl_to_typed(
+    obj: Any, repl: Callable[[re.Match[str]], str], path: tuple[str | int, ...]
+) -> None:
+    fields = type(obj).model_fields if isinstance(obj, BaseModel) else obj.__dataclass_fields__
+    for name in fields:
+        val = getattr(obj, name)
+        new_val = _substitute_field_value(val, repl, (*path, name))
+        if new_val is not val:
+            setattr(obj, name, new_val)
 
 
-def _substitute_field_value(val: Any, repl: Callable[[re.Match[str]], str]) -> Any:
-    """Substitute inside a single field value, returning the (possibly
-    new) value. Non-string leaves are returned unchanged (identity), so
-    the caller can cheaply detect no-op via ``new is not val``."""
+def _substitute_field_value(
+    val: Any, repl: Callable[[re.Match[str]], str], path: tuple[str | int, ...]
+) -> Any:
     if isinstance(val, str):
-        return _VAR_RE.sub(repl, val)
+        try:
+            return _VAR_RE.sub(repl, val)
+        except ScenarioError as error:
+            error.path = path
+            raise
     if isinstance(val, list):
-        return [_substitute_field_value(v, repl) for v in val]
+        return [_substitute_field_value(v, repl, (*path, i)) for i, v in enumerate(val)]
     if isinstance(val, dict):
-        return {k: _substitute_field_value(v, repl) for k, v in val.items()}
+        # Report the parent path because free-form keys can contain input values.
+        return {k: _substitute_field_value(v, repl, path) for k, v in val.items()}
     if isinstance(val, BaseModel) or hasattr(val, "__dataclass_fields__"):
-        _apply_repl_to_typed(val, repl)
-        return val
+        _apply_repl_to_typed(val, repl, path)
     return val
 
 
@@ -500,7 +540,7 @@ def _normalize_step(raw: Any, index: int) -> dict[str, Any]:
     """
 
     if not isinstance(raw, dict):
-        raise ScenarioError(f"step {index}: expected a mapping, got {type(raw).__name__}")
+        raise ScenarioError(f"step {index}: expected a mapping", path=("steps", index))
 
     action_keys = [k for k in raw if k in _ACTION_KEYS]
     # `wait` can be either its own step OR a per-step field (e.g. goto+wait).
@@ -509,8 +549,9 @@ def _normalize_step(raw: Any, index: int) -> dict[str, Any]:
         action_keys = [k for k in action_keys if k != "wait"]
     if len(action_keys) != 1:
         raise ScenarioError(
-            f"step {index}: expected exactly one action verb "
-            f"(one of {sorted(_ACTION_KEYS)}); got {action_keys}"
+            f"step {index}: expected exactly one action verb (one of {sorted(_ACTION_KEYS)})",
+            code="unknown_action" if not action_keys else "multiple_actions",
+            path=("steps", index),
         )
     action = action_keys[0]
     value = raw[action]
@@ -526,12 +567,19 @@ def _normalize_step(raw: Any, index: int) -> dict[str, Any]:
         # normalizer; if this ever fires, a new verb was added to
         # ``_ACTION_KEYS`` without a matching ``_NORMALIZERS`` entry.
         raise ScenarioError(f"step {index}: no normalizer registered for action '{action}'")
-    normalizer(canonical, raw, value, index)
+    try:
+        normalizer(canonical, raw, value, index)
+    except ScenarioError as error:
+        error.path = ("steps", index, action)
+        raise
 
     return canonical
 
 
 _STEP_ADAPTER: TypeAdapter[Any] = TypeAdapter(Step)
+_STEP_FIELDS = frozenset(
+    field for model in get_args(get_args(Step)[0]) for field in model.model_fields
+)
 
 
 def _validate_steps(canonical: list[dict[str, Any]], path: Path | None) -> list[Step]:
@@ -541,7 +589,9 @@ def _validate_steps(canonical: list[dict[str, Any]], path: Path | None) -> list[
             steps.append(cast("Step", _STEP_ADAPTER.validate_python(raw)))
         except ValidationError as e:
             location = f"{path}:" if path else ""
-            raise ScenarioError(f"{location}step {i}: {e}") from e
+            raise _model_error(
+                e, ("steps", i), _STEP_FIELDS, prefix=f"{location}step {i}: ", action=raw["action"]
+            ) from e
     return steps
 
 
@@ -559,7 +609,9 @@ def load(
     try:
         text = p.read_text()
     except FileNotFoundError as e:
-        raise ScenarioError(f"Scenario file not found: {p}") from e
+        raise ScenarioError("Scenario file not found", code="file_not_found") from e
+    except (OSError, UnicodeError) as e:
+        raise ScenarioError("Could not read scenario file", code="unreadable_file") from e
 
     return loads(text, variables=variables, source=p)
 
@@ -576,43 +628,64 @@ def loads(
         raw = yaml.safe_load(text)
     except yaml.YAMLError as e:
         location = f"{source}: " if source else ""
-        raise ScenarioError(f"{location}YAML syntax error: {e}") from e
+        mark = getattr(e, "problem_mark", None)
+        raise ScenarioError(
+            f"{location}YAML syntax error",
+            code="invalid_yaml",
+            line=mark.line + 1 if mark else None,
+            column=mark.column + 1 if mark else None,
+        ) from e
+    except (ValueError, RecursionError) as e:
+        raise ScenarioError("Invalid YAML value or nesting", code="invalid_yaml") from e
 
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
         raise ScenarioError("Scenario must be a mapping at the top level")
 
-    meta_raw = raw.get("meta") or {}
-    steps_raw = raw.get("steps") or []
+    meta_raw = raw.get("meta", {})
+    steps_raw = raw.get("steps", [])
     if not isinstance(meta_raw, dict):
-        raise ScenarioError("`meta` must be a mapping")
+        raise ScenarioError("`meta` must be a mapping", path=("meta",))
     if not isinstance(steps_raw, list):
-        raise ScenarioError("`steps` must be a list")
-    annotations_raw = raw.get("annotations") or []
+        raise ScenarioError("`steps` must be a list", path=("steps",))
+    annotations_raw = raw.get("annotations", [])
     if not isinstance(annotations_raw, list) or not all(
         isinstance(item, dict) for item in annotations_raw
     ):
-        raise ScenarioError("`annotations` must be a list of mappings")
+        raise ScenarioError("`annotations` must be a list of mappings", path=("annotations",))
 
     try:
         meta = Meta(**meta_raw)
     except ValidationError as e:
-        raise ScenarioError(f"meta: {e}") from e
+        issue = e.errors(include_url=False, include_input=False)[0]
+        cause = issue.get("ctx", {}).get("error")
+        if isinstance(cause, _MetaFieldError):
+            raise ScenarioError(str(cause), path=("meta", *cause.field.split("."))) from e
+        fields = frozenset(Meta.model_fields) | _BROWSER_FIELDS | _RENDER_FIELDS
+        raise _model_error(e, ("meta",), fields) from e
+    except TypeError as e:
+        raise ScenarioError("Invalid metadata fields", path=("meta",)) from e
 
     canonical = [_normalize_step(s, i) for i, s in enumerate(steps_raw)]
     steps = _validate_steps(canonical, source)
 
     scenario = Scenario(meta=meta, steps=steps, annotations=annotations_raw)
 
-    # Per #151 (PERF-2): substitute after parse. Skip the walk entirely
-    # when the caller passed no variables — the raw pre-walk used to run
-    # a full-tree traversal even for scenarios that don't reference any
-    # ``{{ }}``. This branch also skips the typed walk when ``variables``
-    # is empty / None so back-compat matches the previous behaviour
-    # (no substitution attempted, no undefined-var errors raised).
-    if variables:
-        _substitute_in_scenario(scenario, variables)
+    defaults = raw.get("variables", {})
+    if not isinstance(defaults, dict) or any(
+        not isinstance(key, str) or not isinstance(value, (str, bool, int, float))
+        for key, value in defaults.items()
+    ):
+        raise ScenarioError("variables must map names to scalar values", path=("variables",))
+    resolved = {key: str(value) for key, value in defaults.items()}
+    resolved.update(variables or {})
+    try:
+        _substitute_in_scenario(scenario, resolved)
+    except RecursionError as e:
+        raise ScenarioError(
+            "Recursive or deeply nested scenario values", code="invalid_yaml"
+        ) from e
 
     return scenario
 
