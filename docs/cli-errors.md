@@ -34,7 +34,7 @@ does not sanitize normal stdout, recordings or files.
 | `invalid_sidecar` | Check the recording path and format. |
 | `browser_unavailable` | Check `clickcast doctor --json`. Install the missing or outdated engine, then retry. |
 | `recording_failed` | Review the failed steps in the summary on stdout. |
-| `timeout`, `locator_missing`, `selector_ambiguous`, `cross_origin`, `navigation_error` | Check page state and the failing step before taking further action. |
+| `timeout`, `locator_missing`, `selector_ambiguous`, `cross_origin`, `navigation_error`, `other` | Check page state and the failing step before taking further action. |
 | `runtime_error` | Inspect artifacts and application state before deciding whether to repeat the operation. |
 
 Only a browser preflight failure sets `retryable` to true. The agent can

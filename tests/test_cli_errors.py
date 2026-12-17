@@ -55,17 +55,18 @@ def test_browser_errors_never_prompt_or_retry(exception, code, retryable):
     shot.assert_awaited_once()
 
 
-def test_async_failure_keeps_event_stream():
+@pytest.mark.parametrize("code", ["timeout", "other"])
+def test_async_failure_keeps_event_stream(code):
     async def fail(**kwargs):
         typer.echo('{"event":"tour_complete"}')
         typer.echo("SECRET", err=True)
-        classify_failure("timeout")
+        classify_failure(code)
         raise typer.Exit(1)
 
     with patch("clickcast.cli._do_auto", fail):
         result = runner.invoke(app, ["--json-errors", "auto", "https://example.com"])
     assert json.loads(result.stdout)["event"] == "tour_complete"
-    assert json.loads(result.stderr)["error_code"] == "timeout"
+    assert json.loads(result.stderr)["error_code"] == code
     assert "SECRET" not in result.output
 
 

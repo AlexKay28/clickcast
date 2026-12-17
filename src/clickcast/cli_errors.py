@@ -36,6 +36,7 @@ _GUIDANCE = {
         "Recording contains failed steps.",
         "Inspect the summary before replaying.",
     ),
+    "other": ("Browser action failed.", "Inspect the recorded step before retrying."),
     "runtime_error": ("Command failed.", "Inspect the current state before repeating any actions."),
     "timeout": ("Action timed out.", "Check whether the action took effect before retrying."),
     "locator_missing": ("Target not found.", "Inspect the page and update the selector."),
