@@ -128,7 +128,7 @@ jobs:
             --verbose
 
       - name: Show output size
-        run: ls -lh docs/demo.gif
+        run: ls -lh docs/demo.gif docs/demo.gif.json
 
       - name: Upload debug frames
         uses: actions/upload-artifact@v4
@@ -138,14 +138,14 @@ jobs:
           path: debug-frames/
           retention-days: 7
 
-      - name: Commit regenerated GIF
+      - name: Commit regenerated GIF and sidecar
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/demo.gif
+          git add docs/demo.gif docs/demo.gif.json
           if git diff --staged --quiet; then
-            echo "docs/demo.gif is unchanged; nothing to commit."
+            echo "GIF and sidecar are unchanged; nothing to commit."
           else
-            git commit -m "chore(demo): refresh docs/demo.gif via demo workflow"
+            git commit -m "chore(demo): refresh docs/demo.gif and sidecar via demo workflow"
             git push
           fi

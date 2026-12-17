@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import shutil
 import subprocess
 from pathlib import Path
 from types import ModuleType
@@ -87,8 +88,11 @@ class TestRenderPostinst:
         assert content.rstrip().endswith("exit 0")
 
     def test_is_syntactically_valid_shell(self) -> None:
+        shell = shutil.which("sh")
+        if shell is None:
+            pytest.skip("Debian postinst syntax check requires a POSIX shell")
         result = subprocess.run(
-            ["/bin/sh", "-n", "-"],
+            [shell, "-n", "-"],
             input=apt_package.render_postinst(),
             text=True,
             capture_output=True,

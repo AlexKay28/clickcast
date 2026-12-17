@@ -42,7 +42,11 @@ jobs:
         include:
           - os: macos-latest
             python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,6 +61,7 @@ jobs:
       # runtime errors that look intermittent. See #43 item 3.
       - name: Resolve Playwright version
         id: pw-version
+        shell: bash
         run: |
           v=$(python -c "from importlib.metadata import version; print(version('playwright'))")
           echo "version=$v" >> "$GITHUB_OUTPUT"
@@ -67,6 +72,7 @@ jobs:
           path: |
             ~/.cache/ms-playwright
             ~/Library/Caches/ms-playwright
+            ~/AppData/Local/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
       # Symmetric branches per OS: on cache HIT we skip the browser download
       # entirely and only re-run `install-deps` (fast apt pass on Linux, no-op
@@ -85,4 +91,7 @@ jobs:
       - name: Install Playwright chromium (macOS, cache miss)
         if: runner.os == 'macOS' && steps.pw-cache.outputs.cache-hit != 'true'
         run: playwright install --with-deps chromium
+      - name: Install Playwright chromium (Windows, cache miss)
+        if: runner.os == 'Windows' && steps.pw-cache.outputs.cache-hit != 'true'
+        run: playwright install chromium
       - run: pytest -m "not slow"
