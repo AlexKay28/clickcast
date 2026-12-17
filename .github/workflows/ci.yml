@@ -74,7 +74,7 @@ jobs:
             ~/.cache/ms-playwright
             ~/Library/Caches/ms-playwright
             ~/AppData/Local/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw-version.outputs.version }}
       # Symmetric branches per OS: on cache HIT we skip the browser download
       # entirely and only re-run `install-deps` (fast apt pass on Linux, no-op
       # on macOS); on cache MISS we do the full `install --with-deps`. Prior
