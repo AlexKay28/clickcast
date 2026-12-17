@@ -142,6 +142,9 @@ def _cache_root() -> Path:
     configured_root = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
     if configured_root and configured_root != "0":
         return Path(configured_root).expanduser()
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA")
+        return (Path(local) if local else Path.home() / "AppData" / "Local") / "ms-playwright"
     cache_root = Path.home() / ".cache" / "ms-playwright"
     if not cache_root.exists():
         alt = Path.home() / "Library" / "Caches" / "ms-playwright"

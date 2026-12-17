@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -227,4 +228,4 @@ class TestCLI:
 
     def test_help_carries_feedback_epilog(self) -> None:
         result = self.runner.invoke(app, ["skill", "--help"])
-        assert REPORT_URL in result.stdout
+        assert REPORT_URL in re.sub(r"\x1b\[[0-9;]*m", "", result.stdout)

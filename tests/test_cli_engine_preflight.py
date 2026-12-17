@@ -144,3 +144,15 @@ class TestEndToEnd:
         assert "chromium-1234" in result.output
         assert "clickcast install --with-deps chromium" in result.output
         assert "Traceback" not in result.output
+
+
+def test_windows_browser_cache(monkeypatch, tmp_path):
+    from clickcast.core import engines
+
+    monkeypatch.setattr(engines.sys, "platform", "win32")
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert engines._cache_root() == tmp_path / "ms-playwright"
+    custom = tmp_path / "custom"
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(custom))
+    assert engines._cache_root() == custom
