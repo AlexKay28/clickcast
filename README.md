@@ -7,7 +7,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/AlexKay28/clickcast/ci.yml?branch=main)](https://github.com/AlexKay28/clickcast/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-> **What's new (v0.5.0)** — [`clickcast explore`](docs/explore-schema.md) maps an app's shape (pages, link targets, clickable elements) without paying for a reel, and the MCP registry now advertises the npm install path (`npx -y clickcast-mcp`) alongside PyPI — on top of the v0.4.4 `npx` wrappers (`clickcast` + `clickcast-mcp`) and the v0.3.0 highlights: live agent control via an [MCP server](docs/mcp.md), pixel-level `clickcast diff`, accessibility semantics fused with the pixel-grid overlay, an official CI GitHub Action, Homebrew/apt packaging, and a self-healing first run. See [`CHANGELOG.md`](CHANGELOG.md) for the full notes.
+> **What's new in v0.6.0** — [Validate scenarios and summarize recordings offline](docs/for-agents.md), export CLI argument schemas, and get structured errors. [Sidecar v5](docs/feedback-schema.md) records what changed after each action. [Chromium screencasts](docs/smooth-video.md) capture continuous motion for smoother demos. See the [release notes](CHANGELOG.md).
 
 [![clickcast · a 30 fps screencast reel: tab switches, a panel reveal, live typing, and a cursor that glides between clicks](demo/screencast-reel/preview.gif)](https://github.com/AlexKay28/clickcast/raw/main/demo/screencast-reel/reel.mp4)
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
@@ -231,10 +231,14 @@ class TestActionIntegration:
         assert r.ok
         assert r.duration_ms >= 190  # ~0.2s, small slack for scheduling jitter
 
-    async def test_click_without_wait_does_not_block(self, loaded_session: Session) -> None:
-        r = await execute(ClickStep(selector="#btn1"), loaded_session)
+    async def test_click_without_wait_skips_post_click_wait(self, loaded_session: Session) -> None:
+        # Browser actionability checks alone can take longer than the 200 ms
+        # wait used above. Observe the optional wait independently of host load.
+        with patch.object(loaded_session, "wait", wraps=loaded_session.wait) as wait:
+            r = await execute(ClickStep(selector="#btn1"), loaded_session)
         assert r.ok
-        assert r.duration_ms < 190
+        assert await loaded_session.page.locator("#marker").text_content() == "clicked"
+        wait.assert_not_called()
 
     async def test_dblclick_wait_blocks_after_click(self, loaded_session: Session) -> None:
         r = await execute(DblClickStep(selector="#btn1", wait=0.2), loaded_session)
