@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-17
+
 ### Added
 - **Agent CLI.** Check YAML offline with `validate`, inspect a saved sidecar
   with `summarize`, and request structured stderr with `--json-errors`.
@@ -158,6 +160,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   absent).
 
 ### Fixed
+- Windows users can now launch Chromium from Playwright’s default cache.
+  Short actions use a high-resolution timer. CI tests Windows on Python 3.12.
+- The demo workflow now publishes the GIF and JSON sidecar together.
 - **Live MCP frames render the same click ripple as batch reels.** The MCP
   step renderer passed the *final* ripple stage for its single post-click
   frame, while a batch reel's first post-click frame is stage 1 — the same
@@ -1950,7 +1955,8 @@ Initial public release.
 - Automated release pipeline: tag `v*` → TestPyPI → smoke matrix (Linux/macOS
   × Python 3.10–3.13) → PyPI → GitHub release, all via Trusted Publishing.
 
-[Unreleased]: https://github.com/AlexKay28/clickcast/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/AlexKay28/clickcast/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/AlexKay28/clickcast/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AlexKay28/clickcast/compare/v0.4.4...v0.5.0
 [0.4.4]: https://github.com/AlexKay28/clickcast/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/AlexKay28/clickcast/compare/v0.4.2...v0.4.3
